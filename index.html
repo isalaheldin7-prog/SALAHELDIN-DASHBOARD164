@@ -1,0 +1,433 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Trading Journal Pro | SALAHELDIN</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script src="https://unpkg.com/lucide@latest"></script>
+    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+    <style>
+        @import url('https://fonts.googleapis.com/css2?family=Cairo:wght@300;400;600;700;900&display=swap');
+        :root { --bg: #050508; --card: #0d0d12; --accent: #22c55e; --border: #1e1e26; }
+        body { font-family: 'Cairo', sans-serif; background-color: var(--bg); color: #e2e8f0; margin: 0; overflow-x: hidden; }
+        .sidebar { width: 260px; height: 100vh; position: fixed; left: 0; top: 0; z-index: 1000; background: #08080a; border-right: 1px solid var(--border); transition: 0.4s; transform: translateX(-100%); }
+        .sidebar.open { transform: translateX(0); }
+        .main-content { margin-left: 0; padding: 20px; transition: 0.4s; }
+        @media (min-width: 1024px) { .sidebar { transform: translateX(0); } .main-content { margin-left: 260px; } }
+        .nav-item { cursor: pointer; padding: 12px 20px; display: flex; align-items: center; gap: 12px; color: #94a3b8; border-radius: 12px; margin: 8px 15px; transition: 0.3s; }
+        .nav-item.active { background: #22c55e15; color: var(--accent); font-weight: bold; }
+        .glass { background: var(--card); border: 1px solid var(--border); border-radius: 20px; padding: 20px; }
+        .page-section { display: none; }
+        .page-section.active { display: block; }
+        .calendar-grid { display: grid; grid-template-columns: repeat(7, 1fr); gap: 5px; }
+        .cal-day { aspect-ratio: 1; border: 1px solid var(--border); border-radius: 10px; display: flex; flex-direction: column; align-items: center; justify-content: center; font-size: 10px; cursor: pointer; background: #0a0a0f; }
+        .win { border: 2px solid #22c55e; background: #22c55e10; color: #22c55e; }
+        .loss { border: 2px solid #ef4444; background: #ef444410; color: #ef4444; }
+        input, select, textarea { background: #000 !important; border: 1px solid var(--border) !important; color: #fff !important; padding: 10px; border-radius: 10px; width: 100%; }
+        #modal { display: none; position: fixed; inset: 0; background: rgba(0,0,0,0.9); z-index: 2000; align-items: center; justify-content: center; }
+    </style>
+</head>
+<body>
+
+    <aside id="sidebar" class="sidebar">
+        <div class="p-8 border-b border-white/5 flex items-center gap-3">
+            <div class="bg-green-500 p-2 rounded-lg"><i data-lucide="layout-dashboard" class="text-black"></i></div>
+            <h1 class="text-xl font-bold text-white">JOURNAL PRO</h1>
+        </div>
+        <nav class="mt-6">
+            <div onclick="showPage('dashboard')" class="nav-item active" id="nav-dashboard"><i data-lucide="home"></i> Dashboard</div>
+            <div onclick="showPage('add-trade')" class="nav-item" id="nav-add-trade"><i data-lucide="plus-square"></i> Add Trade</div>
+            <div onclick="showPage('history')" class="nav-item" id="nav-history"><i data-lucide="database"></i> Trade Log</div>
+            <div onclick="showPage('calendar')" class="nav-item" id="nav-calendar"><i data-lucide="calendar"></i> Calendar</div>
+            <div onclick="showPage('chart-page')" class="nav-item" id="nav-chart-page"><i data-lucide="line-chart"></i> Chart</div>
+            <div onclick="showPage('news')" class="nav-item" id="nav-news"><i data-lucide="globe"></i> Economic News</div>
+            <div onclick="showPage('settings')" class="nav-item" id="nav-settings"><i data-lucide="settings"></i> Settings</div>
+        </nav>
+    </aside>
+
+    <main class="main-content">
+        <header class="flex justify-between items-center mb-6 glass">
+            <button onclick="toggleSidebar()" class="lg:hidden"><i data-lucide="menu"></i></button>
+            <div id="live-clock" class="text-green-500 font-mono font-bold">00:00:00</div>
+        </header>
+
+        <section id="dashboard" class="page-section active">
+            <div class="grid grid-cols-2 md:grid-cols-4 gap-4 mb-6">
+                <div class="glass text-center"><p class="text-xs text-gray-500 uppercase">Capital</p><h2 id="d-cap" class="text-xl font-bold">$0</h2></div>
+                <div class="glass text-center"><p class="text-xs text-gray-500 uppercase">Balance</p><h2 id="d-bal" class="text-xl font-bold text-green-500">$0</h2></div>
+                <div class="glass text-center"><p class="text-xs text-gray-500 uppercase">Max DD Rem</p><h2 id="d-mdd" class="text-xl font-bold text-red-500">$0</h2></div>
+                <div class="glass text-center"><p class="text-xs text-gray-500 uppercase">Target Rem</p><h2 id="d-tr" class="text-xl font-bold text-blue-500">$0</h2></div>
+            </div>
+            <div class="grid grid-cols-1 md:grid-cols-2 gap-6 mb-6">
+                <div class="glass">
+                    <h3 class="text-center text-xs text-gray-500 mb-4">Buy vs Sell (Count)</h3>
+                    <canvas id="radarCount" height="200"></canvas>
+                </div>
+                <div class="glass">
+                    <h3 class="text-center text-xs text-gray-500 mb-4">Profit vs Loss ($)</h3>
+                    <canvas id="radarProfit" height="200"></canvas>
+                </div>
+            </div>
+            <div class="glass">
+                <h3 class="font-bold mb-4 flex items-center gap-2"><i data-lucide="zap" class="text-yellow-500"></i> Top Economic Events</h3>
+                <div id="news-dash-list" class="space-y-3"></div>
+            </div>
+        </section>
+
+        <section id="add-trade" class="page-section">
+            <form id="tradeForm" class="glass grid grid-cols-1 md:grid-cols-4 gap-4">
+                <h2 class="md:col-span-4 text-green-500 font-bold border-b border-white/5 pb-2">New Entry Protocol</h2>
+                <input type="date" id="f-date" required>
+                <input type="text" id="f-symbol" placeholder="Symbol (e.g., XAUUSD)" required>
+                <select id="f-type"><option>Buy</option><option>Sell</option></select>
+                <input type="number" id="f-lot" step="0.01" placeholder="Lot Size">
+                <input type="number" id="f-ent" step="any" placeholder="Entry Price">
+                <input type="number" id="f-sl" step="any" placeholder="Stop Loss (Req)" required>
+                <input type="number" id="f-ex" step="any" placeholder="Exit Price">
+                <input type="number" id="f-tp" step="any" placeholder="Take Profit">
+                <div class="bg-green-500/10 p-2 rounded-lg border border-green-500/20 md:col-span-2">
+                    <label class="text-[10px] text-green-400">Manual P/L (Override All Calculations)</label>
+                    <input type="number" id="f-manual" step="any" placeholder="$ 0.00">
+                </div>
+                <select id="f-status"><option>TP</option><option>SL</option><option>BE</option></select>
+                <input type="text" id="f-strat" placeholder="Strategy Used">
+                <select id="f-sess"><option>London</option><option>NY</option><option>Asia</option></select>
+                <input type="url" id="f-link" placeholder="Chart URL">
+                <input type="number" id="f-dur" placeholder="Duration (min)">
+                <input type="text" id="f-mood" placeholder="Mood">
+                <select id="f-plan"><option>Yes (Plan Followed)</option><option>No</option></select>
+                <input type="number" id="f-fee" placeholder="Commissions/Swap">
+                <textarea id="f-notes" class="md:col-span-4" placeholder="Trade Notes & Lessons..."></textarea>
+                <button type="submit" class="md:col-span-4 bg-green-600 py-3 rounded-xl font-bold uppercase tracking-widest">Archive Trade</button>
+            </form>
+        </section>
+
+        <section id="history" class="page-section">
+            <div class="glass overflow-x-auto">
+                <div class="flex justify-between mb-4">
+                    <h2 class="font-bold">Trade Archive</h2>
+                    <button onclick="exportCSV()" class="bg-blue-600 text-xs px-3 py-1 rounded">Export CSV</button>
+                </div>
+                <table class="w-full text-left text-xs">
+                    <thead><tr class="text-gray-500 border-b border-white/5">
+                        <th class="p-2">Date</th><th>Symbol</th><th>Type</th><th>P/L</th><th>Status</th><th>RR</th><th>Strategy</th><th>Session</th><th>Notes</th><th>Action</th>
+                    </tr></thead>
+                    <tbody id="log-body"></tbody>
+                </table>
+            </div>
+        </section>
+
+        <section id="calendar" class="page-section">
+            <div class="glass">
+                <div class="flex justify-between items-center mb-4">
+                    <button onclick="moveMonth(-1)"><i data-lucide="chevron-left"></i></button>
+                    <h2 id="cal-title" class="font-bold text-xl uppercase italic"></h2>
+                    <button onclick="moveMonth(1)"><i data-lucide="chevron-right"></i></button>
+                </div>
+                <div class="calendar-grid text-center text-[10px] text-gray-500 mb-2 font-bold">
+                    <div>SUN</div><div>MON</div><div>TUE</div><div>WED</div><div>THU</div><div>FRI</div><div>SAT</div>
+                </div>
+                <div id="calendar-grid" class="calendar-grid"></div>
+            </div>
+        </section>
+
+        <section id="chart-page" class="page-section">
+            <div class="glass h-[500px]">
+                <h2 class="font-bold italic mb-4 uppercase">Equity Growth Curve</h2>
+                <canvas id="equityChart"></canvas>
+            </div>
+        </section>
+
+        <section id="news" class="page-section">
+            <div class="glass">
+                <h2 class="font-bold mb-6 text-orange-500">INVESTING.COM ECONOMIC CALENDAR</h2>
+                <div id="full-news-list" class="space-y-4"></div>
+            </div>
+        </section>
+
+        <section id="settings" class="page-section">
+            <div class="max-w-md mx-auto glass p-8">
+                <h2 class="font-bold mb-6">System Configuration</h2>
+                <div class="space-y-4">
+                    <div><label class="text-xs text-gray-500">Initial Capital</label><input type="number" id="s-cap"></div>
+                    <div><label class="text-xs text-gray-500">Daily Max DD</label><input type="number" id="s-ddd"></div>
+                    <div><label class="text-xs text-gray-500">Max Overall DD</label><input type="number" id="s-mdd"></div>
+                    <div><label class="text-xs text-gray-500">Profit Target</label><input type="number" id="s-tg"></div>
+                    <button onclick="saveSettings()" class="w-full bg-blue-600 py-3 rounded-xl font-bold mt-4">Update Terminal</button>
+                </div>
+            </div>
+        </section>
+
+    </main>
+
+    <div id="modal" onclick="this.style.display='none'">
+        <div class="glass max-w-lg w-full p-8 m-4" onclick="event.stopPropagation()">
+            <h3 id="modal-date" class="text-xl font-bold mb-4 text-green-500"></h3>
+            <div id="modal-trades" class="space-y-4 max-h-[60vh] overflow-y-auto"></div>
+        </div>
+    </div>
+
+    <script>
+        let trades = JSON.parse(localStorage.getItem('sl_trades_v3')) || [];
+        let config = JSON.parse(localStorage.getItem('sl_cfg_v3')) || { cap: 10000, ddd: 500, mdd: 1000, tg: 2000 };
+        let curMonth = new Date();
+        let myCharts = {};
+
+        function toggleSidebar() { document.getElementById('sidebar').classList.toggle('open'); }
+
+        function showPage(id) {
+            document.querySelectorAll('.page-section').forEach(p => p.classList.remove('active'));
+            document.querySelectorAll('.nav-item').forEach(n => n.classList.remove('active'));
+            document.getElementById(id).classList.add('active');
+            document.getElementById('nav-' + id).classList.add('active');
+            if(window.innerWidth < 1024) document.getElementById('sidebar').classList.remove('open');
+            
+            if(id === 'dashboard') updateDashboard();
+            if(id === 'calendar') renderCalendar();
+            if(id === 'chart-page') renderEquityChart();
+            if(id === 'news') fetchInvestingNews();
+            if(id === 'history') updateLog();
+        }
+
+        // Logic
+        document.getElementById('tradeForm').onsubmit = function(e) {
+            e.preventDefault();
+            const manual = parseFloat(document.getElementById('f-manual').value);
+            const ent = parseFloat(document.getElementById('f-ent').value);
+            const ex = parseFloat(document.getElementById('f-ex').value);
+            const sl = parseFloat(document.getElementById('f-sl').value);
+            const type = document.getElementById('f-type').value;
+            const lot = parseFloat(document.getElementById('f-lot').value) || 0;
+
+            let finalPL = manual;
+            if(isNaN(manual)) {
+                finalPL = (type === 'Buy' ? (ex - ent) : (ent - ex)) * lot * 1000; 
+            }
+
+            let rr = ent && sl ? Math.abs((ex - ent) / (ent - sl)).toFixed(2) : "0";
+
+            const trade = {
+                id: Date.now(),
+                date: document.getElementById('f-date').value,
+                sym: document.getElementById('f-symbol').value.toUpperCase(),
+                type: type,
+                pl: finalPL || 0,
+                status: document.getElementById('f-status').value,
+                rr: rr,
+                strat: document.getElementById('f-strat').value,
+                sess: document.getElementById('f-sess').value,
+                notes: document.getElementById('f-notes').value,
+                link: document.getElementById('f-link').value
+            };
+
+            trades.push(trade);
+            localStorage.setItem('sl_trades_v3', JSON.stringify(trades));
+            alert("Trade Saved Successfully!");
+            this.reset();
+            showPage('dashboard');
+        };
+
+        function updateDashboard() {
+            const net = trades.reduce((s,t) => s + t.pl, 0);
+            document.getElementById('d-bal').innerText = `$${(config.cap + net).toLocaleString()}`;
+            document.getElementById('d-cap').innerText = `$${config.cap.toLocaleString()}`;
+            document.getElementById('d-mdd').innerText = `$${(config.mdd - Math.abs(Math.min(0, net))).toLocaleString()}`;
+            document.getElementById('d-tr').innerText = `$${(config.tg - net).toLocaleString()}`;
+            renderRadars();
+            fetchInvestingNews(true);
+        }
+
+        function renderRadars() {
+            const ctx1 = document.getElementById('radarCount').getContext('2d');
+            if(myCharts.r1) myCharts.r1.destroy();
+            myCharts.r1 = new Chart(ctx1, {
+                type: 'doughnut',
+                data: {
+                    labels: ['Buy', 'Sell'],
+                    datasets: [{
+                        data: [trades.filter(t=>t.type==='Buy').length, trades.filter(t=>t.type==='Sell').length],
+                        backgroundColor: ['#3b82f6', '#a855f7'], borderWidth: 0
+                    }]
+                }
+            });
+
+            const ctx2 = document.getElementById('radarProfit').getContext('2d');
+            if(myCharts.r2) myCharts.r2.destroy();
+            const winP = trades.filter(t=>t.pl > 0).reduce((s,t)=>s+t.pl,0);
+            const lossP = Math.abs(trades.filter(t=>t.pl < 0).reduce((s,t)=>s+t.pl,0));
+            myCharts.r2 = new Chart(ctx2, {
+                type: 'doughnut',
+                data: {
+                    labels: ['Profit', 'Loss'],
+                    datasets: [{
+                        data: [winP, lossP],
+                        backgroundColor: ['#22c55e', '#ef4444'], borderWidth: 0
+                    }]
+                }
+            });
+        }
+
+        function renderEquityChart() {
+            const ctx = document.getElementById('equityChart').getContext('2d');
+            if(myCharts.eq) myCharts.eq.destroy();
+            
+            // ترتيب الصفقات حسب التاريخ
+            const sortedTrades = [...trades].sort((a,b) => new Date(a.date) - new Date(b.date));
+            
+            let currentEquity = config.cap;
+            const labels = ['Start'];
+            const data = [config.cap];
+
+            sortedTrades.forEach(t => {
+                currentEquity += t.pl;
+                labels.push(t.date);
+                data.push(currentEquity);
+            });
+
+            myCharts.eq = new Chart(ctx, {
+                type: 'line',
+                data: {
+                    labels: labels,
+                    datasets: [{
+                        label: 'Portfolio Equity',
+                        data: data,
+                        borderColor: '#22c55e',
+                        backgroundColor: 'rgba(34, 197, 94, 0.1)',
+                        fill: true,
+                        tension: 0.3,
+                        pointRadius: 4
+                    }]
+                },
+                options: { maintainAspectRatio: false, scales: { y: { grid: { color: '#1e1e26' } } } }
+            });
+        }
+
+        async function fetchInvestingNews(mini = false) {
+            const dashList = document.getElementById('news-dash-list');
+            const fullList = document.getElementById('full-news-list');
+            try {
+                // استخدام API تقويم اقتصادي (محاكاة الربط مع Investing RSS)
+                const res = await fetch('https://api.rss2json.com/v1/api.json?rss_url=https://www.investing.com/rss/news_14.rss');
+                const data = await res.json();
+                const events = data.items.slice(0, 10);
+
+                const html = events.map(ev => `
+                    <div class="p-3 bg-black/40 rounded-lg border-l-4 border-orange-500">
+                        <div class="flex justify-between text-[10px] text-gray-500 mb-1">
+                            <span>${ev.pubDate}</span>
+                            <span class="text-orange-400 font-bold uppercase">Investing.com</span>
+                        </div>
+                        <a href="${ev.link}" target="_blank" class="text-sm font-bold block hover:text-green-500">${ev.title}</a>
+                    </div>
+                `).join('');
+
+                if(mini) dashList.innerHTML = html.slice(0, 3);
+                else fullList.innerHTML = html;
+            } catch(e) {
+                if(mini) dashList.innerHTML = "Error loading live feed.";
+            }
+        }
+
+        function renderCalendar() {
+            const grid = document.getElementById('calendar-grid');
+            grid.innerHTML = '';
+            const y = curMonth.getFullYear(), m = curMonth.getMonth();
+            document.getElementById('cal-title').innerText = curMonth.toLocaleString('en-US', {month:'long', year:'numeric'});
+
+            const first = new Date(y, m, 1).getDay();
+            const days = new Date(y, m+1, 0).getDate();
+
+            for(let i=0; i<first; i++) grid.innerHTML += '<div></div>';
+            for(let d=1; d<=days; d++) {
+                const dateStr = `${y}-${String(m+1).padStart(2,'0')}-${String(d).padStart(2,'0')}`;
+                const dayTrades = trades.filter(t => t.date === dateStr);
+                const dayPL = dayTrades.reduce((s,t) => s + t.pl, 0);
+                
+                let cls = '';
+                if(dayTrades.length > 0) cls = dayPL >= 0 ? 'win' : 'loss';
+
+                grid.innerHTML += `
+                    <div class="cal-day ${cls}" onclick="showDayDetails('${dateStr}')">
+                        <span>${d}</span>
+                        <span class="text-[8px] font-bold">${dayTrades.length ? dayPL.toFixed(0) + '$' : ''}</span>
+                    </div>`;
+            }
+        }
+
+        function showDayDetails(date) {
+            const dayTrades = trades.filter(t => t.date === date);
+            if(!dayTrades.length) return;
+            document.getElementById('modal-date').innerText = `Date: ${date}`;
+            document.getElementById('modal-trades').innerHTML = dayTrades.map(t => `
+                <div class="border-b border-white/5 pb-2">
+                    <div class="flex justify-between font-bold">
+                        <span>${t.sym} (${t.type})</span>
+                        <span class="${t.pl >=0 ? 'text-green-500' : 'text-red-500'}">${t.pl}$</span>
+                    </div>
+                    <p class="text-[10px] text-gray-500">RR: ${t.rr} | Strat: ${t.strat} | Session: ${t.sess}</p>
+                    <p class="text-xs italic mt-1 text-gray-400">"${t.notes || 'No notes entered'}"</p>
+                </div>
+            `).join('');
+            document.getElementById('modal').style.display = 'flex';
+        }
+
+        function updateLog() {
+            document.getElementById('log-body').innerHTML = [...trades].reverse().map(t => `
+                <tr class="border-b border-white/5 hover:bg-white/5">
+                    <td class="p-2">${t.date}</td>
+                    <td>${t.sym}</td>
+                    <td>${t.type}</td>
+                    <td class="${t.pl >=0 ? 'text-green-500' : 'text-red-500'} font-bold">${t.pl.toFixed(2)}</td>
+                    <td>${t.status}</td>
+                    <td>${t.rr}</td>
+                    <td>${t.strat}</td>
+                    <td>${t.sess}</td>
+                    <td class="max-w-[100px] truncate">${t.notes}</td>
+                    <td><button onclick="delTrade(${t.id})" class="text-red-500"><i data-lucide="trash-2" size="14"></i></button></td>
+                </tr>
+            `).join('');
+            lucide.createIcons();
+        }
+
+        function moveMonth(dir) { curMonth.setMonth(curMonth.getMonth() + dir); renderCalendar(); }
+        function saveSettings() {
+            config.cap = parseFloat(document.getElementById('s-cap').value) || 10000;
+            config.ddd = parseFloat(document.getElementById('s-ddd').value);
+            config.mdd = parseFloat(document.getElementById('s-mdd').value);
+            config.tg = parseFloat(document.getElementById('s-tg').value);
+            localStorage.setItem('sl_cfg_v3', JSON.stringify(config));
+            alert("Terminal Updated!");
+            showPage('dashboard');
+        }
+        function delTrade(id) { 
+            if(confirm('Delete this trade?')) {
+                trades = trades.filter(t => t.id !== id);
+                localStorage.setItem('sl_trades_v3', JSON.stringify(trades));
+                updateLog();
+            }
+        }
+        function exportCSV() {
+            let csv = "Date,Symbol,Type,PL,Status,RR,Strategy,Session,Notes\n";
+            trades.forEach(t => {
+                csv += `${t.date},${t.sym},${t.type},${t.pl},${t.status},${t.rr},${t.strat},${t.sess},${t.notes}\n`;
+            });
+            const blob = new Blob([csv], { type: 'text/csv' });
+            const url = window.URL.createObjectURL(blob);
+            const a = document.createElement('a');
+            a.setAttribute('href', url);
+            a.setAttribute('download', 'trading_journal.csv');
+            a.click();
+        }
+
+        // Initialize
+        setInterval(() => { document.getElementById('live-clock').innerText = new Date().toLocaleTimeString('ar-EG'); }, 1000);
+        document.getElementById('s-cap').value = config.cap;
+        document.getElementById('s-ddd').value = config.ddd;
+        document.getElementById('s-mdd').value = config.mdd;
+        document.getElementById('s-tg').value = config.tg;
+        lucide.createIcons();
+        showPage('dashboard');
+    </script>
+</body>
+</html>
